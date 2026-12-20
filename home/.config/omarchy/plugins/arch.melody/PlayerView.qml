@@ -5,16 +5,23 @@ import Quickshell.Services.Mpris
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "MediaKind.js" as MediaKind
 
 BarWidget {
   id: root
   moduleName: "arch.melody"
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   property var chosen: null
+  property bool flipMode: false
+  readonly property string itemKey: JSON.stringify([sourceId, title, artist, String(activePlayer?.metadata?.["xesam:url"] || "").slice(0,4096)])
+  onItemKeyChanged: { flipMode = false; elapsed = 0 }
+  readonly property bool video: MediaKind.isVideo(activePlayer) !== flipMode
+  readonly property string mediaLabel: strings.t(video ? "video" : "music")
   readonly property var sourcePlayers: Mpris.players.values.filter(p => {
     if (!p || !(p.trackTitle || p.trackArtist)) return false
     return !!p.trackArtist || !/^Яндекс Музыка(?:$|\s+[—–-])/i.test(String(p.trackTitle).trim())
   })
-  readonly property var activePlayer: sourcePlayers.includes(chosen) ? chosen : (sourcePlayers.find(p => p.isPlaying) || sourcePlayers[0] || null)
+  readonly property var activePlayer: sourcePlayers.includes(chosen) && (chosen.isPlaying || popupOpen || !sourcePlayers.some(p => p.isPlaying)) ? chosen : (sourcePlayers.find(p => p.isPlaying) || sourcePlayers[0] || null)
   readonly property bool isPlaying: !!activePlayer && activePlayer.isPlaying
   property string title: String(activePlayer?.trackTitle || "").slice(0,200)
   property string artist: String(activePlayer?.trackArtist || "").slice(0,140)
@@ -80,9 +87,9 @@ BarWidget {
   readonly property string artwork: /^file:\/\//.test(cover) ? cover : ""
   property var levels: []
   property bool soundChecked: false
-  readonly property bool moving: isPlaying && !!bar && !bar.barHidden && !bar.sessionLocked && !underFullscreen && !Style.reduceMotion
-  readonly property color peach: "#ffce91"
-  readonly property color iris: "#73ead5"
+  readonly property bool moving: !video && isPlaying && !!bar && !bar.barHidden && !bar.sessionLocked && !underFullscreen && !Style.reduceMotion
+  readonly property color peach: video ? "#ffc5a4" : "#ffce91"
+  readonly property color iris: video ? "#a3c4ff" : "#73ead5"
   property real phase: 0
   SequentialAnimation on phase {
     running: root.moving && root.popupOpen
@@ -132,9 +139,9 @@ BarWidget {
   }
   onIsPlayingChanged: rememberPlayback()
   Component.onCompleted: rememberPlayback()
-  readonly property bool showMusic: !!activePlayer && (isPlaying || playedPlayer === activePlayer || yandex)
-  visible: showMusic
-  implicitWidth: showMusic ? row.implicitWidth + Style.space(26) : 0
+  readonly property bool showMedia: !!activePlayer && (isPlaying || playedPlayer === activePlayer || yandex || ((video || flipMode) && activePlayer.playbackState === MprisPlaybackState.Paused))
+  visible: showMedia
+  implicitWidth: showMedia ? row.implicitWidth + Style.space(26) : 0
   Rectangle {
     anchors.fill: parent
     anchors.margins: Style.space(2)
@@ -142,7 +149,7 @@ BarWidget {
     gradient: Gradient {
       orientation: Gradient.Horizontal
       GradientStop { position: 0; color: "#f3101f28" }
-      GradientStop { position: 0.36 + 0.14; color: "#ff16403e" }
+      GradientStop { position: 0.36 + 0.14; color: root.video ? "#ff273657" : "#ff16403e" }
       GradientStop { position: 1; color: "#f51a242f" }
     }
     border.width: 1
@@ -153,16 +160,16 @@ BarWidget {
     anchors.centerIn: parent
     spacing: Style.space(8)
     SizedImage {
-      visible: !!root.artwork
+      visible: !root.video && !!root.artwork
       anchors.verticalCenter: parent.verticalCenter
       width: 18; height: 18; crop: true; url: root.artwork
     }
-    Waves { width: Style.space(32); amplitude: Style.space(16); anchors.verticalCenter: parent.verticalCenter; visible: root.isPlaying }
+    Waves { width: Style.space(32); amplitude: Style.space(16); anchors.verticalCenter: parent.verticalCenter; visible: !root.video && root.isPlaying }
     Text {
-      visible: !root.isPlaying
+      visible: root.video || !root.isPlaying
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: "󰐊"
+      text: root.video ? (root.isPlaying ? "󰕧" : "󰏤") : "󰐊"
       font.family: root.bar?.fontFamily || Style.font.family
       font.pixelSize: Style.font.body
       color: root.peach
@@ -182,7 +189,7 @@ BarWidget {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      visible: !!root.artist && !volumeFlash.running
+      visible: !root.video && !!root.artist && !volumeFlash.running
       text: (root.title ? "·  " : "") + root.artist
       width: Math.min(implicitWidth,Style.space(220))
       elide: Text.ElideRight
@@ -193,7 +200,7 @@ BarWidget {
     Text {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
-      text: (volumeFlash.running ? "♫  " : "") + Math.round(root.level*100) + "%"
+      text: (volumeFlash.running && !root.video ? "♫  " : "") + Math.round(root.level*100) + "%"
       font.pixelSize: 11; font.bold: true; color: root.peach
       visible: volumeFlash.running || pointer.containsMouse
     }
@@ -205,7 +212,8 @@ BarWidget {
     cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
     onClicked: function(mouse) {
-      if (!root.showMusic) return
+      if (!root.showMedia) return
+      else if (mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ShiftModifier)) root.flipMode = !root.flipMode
       else if (mouse.button === Qt.LeftButton) root.popupOpen = !root.popupOpen
       else root.control(mouse.button === Qt.MiddleButton ? "next" : "playPause")
     }
@@ -218,14 +226,18 @@ BarWidget {
   readonly property real seconds: Math.max(0, activePlayer?.length || 0)
   property real elapsed: 0
   readonly property real progress: seconds > 0 ? Math.min(1,Math.max(0,elapsed/seconds)) : 0
-  function clockText(t) { return Math.floor(t/60) + ":" + String(Math.floor(t%60)).padStart(2,"0") }
+  function clockText(t) {
+    const n = Math.floor(Math.max(0, t || 0))
+    const h = Math.floor(n / 3600)
+    return (h ? h + ":" : "") + String(Math.floor(n / 60) % 60).padStart(h ? 2 : 1, "0") + ":" + String(n % 60).padStart(2, "0")
+  }
   Timer {
     running: root.popupOpen && !!root.activePlayer
     interval: 500; repeat: true; triggeredOnStart: true
     onTriggered: root.elapsed = root.activePlayer?.position || 0
   }
   Loader {
-    active: root.showMusic
+    active: root.showMedia
     sourceComponent: PopupCard {
     id: popup
     anchorItem: root
@@ -241,7 +253,69 @@ BarWidget {
       spacing: Style.space(10)
 
       Rectangle {
+        id: videoCard
+        visible: root.video
+        width: parent.width
+        height: 140
+        radius: 18
+        border.color: "#435678"
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop { position: 0; color: "#16233e" }
+          GradientStop { position: 1; color: "#232845" }
+        }
+        Rectangle {
+          id: poster
+          x: 14; anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(150, videoCard.width * .37); height: width * .5625
+          radius: 10; color: "#10192e"; border.color: "#364c76"
+          SizedImage {
+            anchors.fill: parent; anchors.margins: 2; crop: true
+            url: root.video && root.popupOpen ? root.artwork : ""
+          }
+          Rectangle {
+            anchors.centerIn: parent
+            width: 40; height: 40; radius: 20
+            color: posterButton.containsMouse ? "#ee466299" : "#ce1a2e51"
+            Text {
+              anchors.centerIn: parent; textFormat: Text.PlainText
+              text: root.isPlaying ? "󰏤" : "󰐊"
+              font.family: root.bar?.fontFamily || Style.font.family
+              font.pixelSize: 24; color: "#edf4ff"
+            }
+            MouseArea {
+              id: posterButton
+              anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+              onClicked: root.control("playPause")
+            }
+          }
+        }
+        Column {
+          x: poster.x + poster.width + 16; width: parent.width - x - 14
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 7
+          Text {
+            textFormat: Text.PlainText; color: root.iris; width: parent.width
+            text: strings.t(root.isPlaying ? "watching" : "paused")
+            elide: Text.ElideRight; font.pixelSize: 10; font.letterSpacing: 1.1; font.bold: true
+          }
+          Text {
+            textFormat: Text.PlainText; color: "#f0f4ff"; width: parent.width
+            text: root.title || root.mediaLabel
+            font.pixelSize: 17; font.bold: true; wrapMode: Text.Wrap
+            maximumLineCount: 3; elide: Text.ElideRight
+          }
+          Text {
+            textFormat: Text.PlainText; color: "#bacbe8"; width: parent.width
+            text: root.artist || String(root.activePlayer?.identity || "").slice(0,100)
+            font.pixelSize: 13; elide: Text.ElideRight
+          }
+        }
+      }
+
+      Rectangle {
         id: deck
+        visible: !root.video
         width: parent.width
         height: 194
         radius: 19
@@ -254,7 +328,7 @@ BarWidget {
         }
         Image {
           anchors.fill: parent; anchors.margins: 2
-          source: root.popupOpen ? root.artwork : ""
+          source: root.popupOpen && !root.video ? root.artwork : ""
           sourceSize: Qt.size(6,6); opacity: .14
           asynchronous: true; smooth: true; fillMode: Image.Stretch
         }
@@ -308,7 +382,7 @@ BarWidget {
             SizedImage {
               anchors.centerIn: parent; width: 66; height: 66
               crop: true; cache: false
-              url: popup.visible && root.activePlayer ? root.artwork : ""
+              url: !root.video && popup.visible && root.activePlayer ? root.artwork : ""
             }
             Rectangle {
               anchors.centerIn: parent; width: 98; height: 98; radius: 49
@@ -327,7 +401,7 @@ BarWidget {
           x: 15; y: 18; width: 158; height: 158; radius: 5
           visible: !!root.artwork
           color: "#131f29"; border.color: "#65ffffff"
-          SizedImage { anchors.fill: parent; anchors.margins: 2; crop: true; url: root.popupOpen ? root.artwork : "" }
+          SizedImage { anchors.fill: parent; anchors.margins: 2; crop: true; url: !root.video && root.popupOpen ? root.artwork : "" }
           Rectangle { x: 6; y: 2; width: 1; height: parent.height-4; color: "#40ffffff" }
           Rectangle { x: 8; y: 2; width: 2; height: parent.height-4; color: "#45000000" }
         }
@@ -338,7 +412,7 @@ BarWidget {
           Row {
             spacing: 7
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 4; color: root.isPlaying ? "#ffac91" : root.iris; opacity: .6 + .4*root.phase }
-            Text { textFormat: Text.PlainText; text: (root.isPlaying ? "ИГРАЕТ" : "ПАУЗА") + (root.yandex ? "  /  Я.МУЗЫКА" : ""); color: root.peach; font.pixelSize: 10; font.letterSpacing: 1.15; font.bold: true }
+            Text { textFormat: Text.PlainText; text: strings.t(root.isPlaying ? "playing" : "paused") + (root.yandex ? "  /  " + strings.t("yandex") : ""); color: root.peach; font.pixelSize: 10; font.letterSpacing: 1.15; font.bold: true }
           }
           Text {
             textFormat: Text.PlainText; text: root.title
@@ -355,11 +429,11 @@ BarWidget {
       Row {
         width: parent.width; spacing: 5
         visible: root.seconds > 0
-        Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: root.clockText(seek.liveValue*root.seconds); color: root.peach; width: 44; font.pixelSize: 12 }
+        Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: root.clockText(seek.liveValue*root.seconds); color: root.peach; width: root.seconds >= 3600 ? 62 : 44; font.pixelSize: 12 }
         PanelSlider {
           id: seek
           trackHeight: 5; knobSize: 12
-          width: parent.width-98; bar: root.bar
+          width: parent.width - (root.seconds >= 3600 ? 134 : 98); bar: root.bar
           enabled: !!root.activePlayer?.canSeek
           value: root.progress
           fillColor: root.iris; knobColor: root.peach; trackColor: "#284846"
@@ -371,7 +445,7 @@ BarWidget {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 17
         Repeater {
-          model: ["back10","previous","playPause","next","forward10"]
+          model: root.video ? ["back10","playPause","forward10"] : ["back10","previous","playPause","next","forward10"]
           Rectangle {
             required property string modelData
             readonly property bool jump: modelData === "back10" || modelData === "forward10"
@@ -417,7 +491,7 @@ BarWidget {
         Text {
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
-          text: "Музыка"
+          text: root.mediaLabel
           font.pixelSize: 12
           color: root.iris
           width: 60
@@ -489,7 +563,7 @@ BarWidget {
 
               Text {
                 textFormat: Text.PlainText
-                text: sourceRow.player && sourceRow.player.isPlaying ? "󰏤" : "󰐊"
+                text: (sourceRow.selected ? root.video : MediaKind.isVideo(sourceRow.player)) ? "󰕧" : "♫"
                 color: (root.bar?.foreground || Commons.Color.foreground)
                 font.family: (root.bar?.fontFamily || Style.font.family)
                 font.pixelSize: Style.font.body
