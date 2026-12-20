@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Telegram
+Exec=/usr/bin/Telegram -- %U
+Icon=@@HOME@@/.local/share/icons/telegram-papercraft.svg
+StartupWMClass=TelegramDesktop
+Terminal=false
+NoDisplay=true

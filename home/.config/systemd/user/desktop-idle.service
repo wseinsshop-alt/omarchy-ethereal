@@ -1,0 +1,10 @@
+[Unit]
+Description=Display off after 10 minutes and hibernate after 30 minutes idle
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+[Service]
+ExecStart=/usr/bin/swayidle -w timeout 600 "/usr/share/omarchy/bin/omarchy-brightness-display off" resume "/usr/share/omarchy/bin/omarchy-brightness-display on" timeout 1800 "%h/.local/bin/idle-hibernate" after-resume "/usr/share/omarchy/bin/omarchy-brightness-display on"
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=graphical-session.target

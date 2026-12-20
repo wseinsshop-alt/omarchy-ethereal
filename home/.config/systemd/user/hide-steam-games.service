@@ -1,0 +1,5 @@
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/.config/systemd/user/hide-steam-games.sh
+[Install]
+WantedBy=default.target

@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+grep -qw 'resume=/dev/mapper/root' /proc/cmdline || exit 0
+grep -q 'resume_offset=[1-9]' /proc/cmdline || exit 0
+omarchy-hibernation-available && omarchy-hibernation-encrypted || exit 1
+systemctl hibernate

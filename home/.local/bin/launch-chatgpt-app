@@ -1,0 +1,5 @@
+#!/bin/bash
+if [[ -x /usr/bin/chatgpt ]]; then
+  exec /usr/bin/chatgpt
+fi
+exec omarchy-launch-browser https://chatgpt.com

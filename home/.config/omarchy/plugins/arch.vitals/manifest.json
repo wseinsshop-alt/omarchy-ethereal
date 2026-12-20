@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"arch.vitals","name":"Vitals","version":"1.0.0","author":"arch","description":"CPU and GPU temperatures and system memory","kinds":["bar-widget"],"entryPoints":{"barWidget":"BarWidget.qml"},"barWidget":{"displayName":"Vitals","description":"Температуры и память","category":"System","allowMultiple":false,"defaultSection":"right"}}

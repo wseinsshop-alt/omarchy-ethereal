@@ -1,0 +1,8 @@
+#!/bin/bash
+unset COLUMNS LINES
+for i in {1..30}; do
+  read -r rows cols < <(stty size)
+  if ((rows>24 && cols>80)); then break; fi
+  sleep .04
+done
+exec cmatrix -b -u 3
