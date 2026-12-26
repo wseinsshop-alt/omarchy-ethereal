@@ -60,16 +60,25 @@ BarWidget {
   }
   readonly property var channels: streams.filter(n=>matches(n))
   readonly property var audio: channels.length ? channels[0].audio : null
+  readonly property real maxLevel: 1.5
   property var saved: ({})
-  readonly property real level: audio ? (audio.muted ? 0 : Math.min(1,audio.volume)) : (saved[sourceId] ?? 1)
-  property real lastLevel: .55
+  readonly property real level: audio ? (audio.muted ? 0 : Math.min(maxLevel, audio.volume)) : (saved[sourceId]?.level ?? 1)
+
+  function rememberLevel(value, pending) {
+    const previous = saved[sourceId]
+    if (previous?.level === value && previous.pending === pending) return
+    const copy = Object.assign({}, saved)
+    copy[sourceId] = {
+      level: value, pending: pending,
+      lastLevel: value > 0 ? value : (previous?.lastLevel ?? .55)
+    }
+    saved = copy
+  }
+
   function setLevel(v) {
     if (!sourceId) return
-    const target=Math.max(0,Math.min(1,v))
-    const copy=Object.assign({},saved)
-    copy[sourceId]=target
-    saved=copy
-    if (target>0) lastLevel=target
+    const target = Math.max(0, Math.min(maxLevel, v))
+    rememberLevel(target, !audio)
     for (const n of channels) {
       if (!n?.audio) continue
       n.audio.volume=target
@@ -77,11 +86,18 @@ BarWidget {
     }
   }
   function toggleMute() {
-    if (level>0) { lastLevel=level; setLevel(0) } else setLevel(lastLevel)
+    setLevel(level > 0 ? 0 : (audio?.volume || saved[sourceId]?.lastLevel || .55))
   }
-  onChannelsChanged: Qt.callLater(restoreLevel)
-  function restoreLevel() {
-    if (channels.length && saved[sourceId] !== undefined) setLevel(saved[sourceId])
+
+  // Opening the mixer adds a peak monitor, changing the node list even when
+  // playback is unchanged. Only write back an edit made while the stream was absent.
+  onChannelsChanged: Qt.callLater(syncLevel)
+  onLevelChanged: if (audio) Qt.callLater(syncLevel)
+  function syncLevel() {
+    if (!audio || !sourceId) return
+    const cached = saved[sourceId]
+    if (cached?.pending) setLevel(cached.level)
+    else rememberLevel(level, false)
   }
   readonly property string cover: String(activePlayer?.trackArtUrl || "").slice(0,2048)
   readonly property string artwork: /^file:\/\//.test(cover) ? cover : ""
@@ -499,7 +515,7 @@ BarWidget {
         PanelSlider {
           id: volume
           trackHeight: 8; knobSize: 16
-          onReleased: function(v) { root.setLevel(v) }
+          maximum: root.maxLevel
           width: parent.width - 20 - 60 - 42 - 24
           bar: root.bar
           enabled: !!root.activePlayer
@@ -508,8 +524,15 @@ BarWidget {
           knobColor: root.peach
           trackColor: Qt.alpha(root.iris,0.22)
           opacity: root.level <= 0 ? 0.55 : 1
-          onMoved: function(v) { root.setLevel(v) }
+          onMoved: function(v) { root.setLevel(Math.abs(v - 1) < 0.01 ? 1 : v) }
           onRightClicked: root.toggleMute()
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 2; height: volume.trackHeight + 6; radius: 1
+            x: volume.trackX(1 / volume.maximum) - width / 2
+            visible: Math.abs(volume.trackX(volume.progress) - x) > volume.knobSize / 2 + 2
+            color: root.peach
+          }
         }
         Text {
           anchors.verticalCenter: parent.verticalCenter

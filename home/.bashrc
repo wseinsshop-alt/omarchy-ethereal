@@ -17,3 +17,8 @@ source "$OMARCHY_PATH/default/bash/rc"
 if [[ -t 1 && -x "$HOME/.local/bin/neofetch" ]]; then
   "$HOME/.local/bin/neofetch"
 fi
+
+# Ghostty reserves Ctrl+C for copying. Ctrl+Z interrupts foreground commands.
+if [[ -t 0 && ${TERM_PROGRAM:-} == ghostty ]]; then
+  stty -echoctl susp undef intr '^Z'
+fi

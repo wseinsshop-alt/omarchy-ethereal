@@ -28,12 +28,24 @@
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
 o.rebind("SUPER + SHIFT + A", "ChatGPT", { launch = "@@HOME@@/.local/bin/launch-chatgpt-app" })
 
-o.bind("SUPER + SHIFT + S", "Снимок области", "omarchy capture screenshot region copy")
+-- Ignore repeated presses while selecting. Keep clipboard + preview local to this shortcut.
+o.rebind("SUPER + SHIFT + S", "Снимок области, окна или экрана",
+  [[flock -n -o -E 0 "$XDG_RUNTIME_DIR/win-shift-s.lock" env XDG_CONFIG_HOME="$HOME/.config/hypr/screenshot" omasnap smart]])
 
 
-o.rebind("SUPER + Q", "Quit application", "@@HOME@@/.local/bin/omarchy-user-quit")
-o.rebind("ALT + F4", "Force kill active process", hl.dsp.window.kill())
+o.rebind("SUPER + Q", "Force kill active process", hl.dsp.window.kill())
+o.rebind("ALT + F4", "Minimize window to the dock", "omarchy-hyprland-window-minimize")
 o.bind("SUPER + Alt_L", "Minimize window to the dock", "omarchy-hyprland-window-minimize", { release = true })
 o.bind("ALT + Super_L", "Minimize window to the dock", "omarchy-hyprland-window-minimize", { release = true })
 
-o.bind("SUPER + bracketleft", "CMatrix", "foot -F -a matrix-rain -o pad=0x0 -o scrollback.lines=0 -o colors-dark.background=000000 -o colors-dark.alpha=1.0 -o colors-dark.regular2=00bb32 -o colors-dark.bright2=00ff41 @@HOME@@/.local/bin/matrix-full")
+o.bind("SUPER + bracketleft", "CMatrix", "ghostty --fullscreen --class=matrix-rain --window-padding-x=0 --window-padding-y=0 --background=000000 --background-opacity=1.0 -e @@HOME@@/.local/bin/matrix-full")
+
+-- Use the panel's output range, falling back to Omarchy if the widget is unavailable.
+local function bindOutputVolume(keys, description, delta)
+  o.rebind(keys, description, "omarchy-shell arch.audio step " .. delta ..
+    " || omarchy-audio-output-volume " .. delta, { locked = true, repeating = true })
+end
+bindOutputVolume("XF86AudioRaiseVolume", "Volume up", "+5")
+bindOutputVolume("XF86AudioLowerVolume", "Volume down", "-5")
+bindOutputVolume("ALT + XF86AudioRaiseVolume", "Volume up precise", "+1")
+bindOutputVolume("ALT + XF86AudioLowerVolume", "Volume down precise", "-1")

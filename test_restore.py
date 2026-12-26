@@ -80,9 +80,9 @@ class Profile(unittest.TestCase):
                             pkgs.difference_update(data)
                     if cmd[0] == "yay":
                         pkgs.add(cmd[-1])
-                with (patch("sys.argv", ["install.sh", "--quick"]), patch("restore.HOME", home),
+                with (patch("sys.argv", ["install.sh", "--quick", "--no-music"]), patch("restore.HOME", home),
                       patch("restore.installed", side_effect=lambda: set(pkgs)),
-                      patch("restore.run", side_effect=fake), patch("restore.time.sleep"),
+                      patch("restore.run", side_effect=fake), patch("restore.sp.check_output", return_value=""), patch("restore.time.sleep"),
                       patch("restore.os.geteuid", return_value=1000),
                       patch.dict(app.os.environ, HYPRLAND_INSTANCE_SIGNATURE="mock"),
                       patch("restore.shutil.which", return_value=None),

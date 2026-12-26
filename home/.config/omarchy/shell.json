@@ -1,6 +1,6 @@
 {
   "bar": {
-    "background": "opaque",
+    "background": "glassy",
     "layout": {
       "center": [
         {
@@ -41,7 +41,7 @@
           "id": "omarchy.monitor"
         },
         {
-          "id": "omarchy.audio"
+          "id": "arch.audio"
         },
         {
           "id": "omarchy.bluetooth"

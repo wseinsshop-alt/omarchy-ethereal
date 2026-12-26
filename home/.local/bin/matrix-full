@@ -5,4 +5,5 @@ for i in {1..30}; do
   if ((rows>24 && cols>80)); then break; fi
   sleep .04
 done
+if [[ -x "$HOME/.local/bin/cmatrix" ]]; then exec "$HOME/.local/bin/cmatrix" -b -u 3; fi
 exec cmatrix -b -u 3
