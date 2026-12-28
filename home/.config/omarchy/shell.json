@@ -56,7 +56,11 @@
           "id": "arch.vitals"
         }
       ],
-      "tray": []
+      "tray": [
+        {
+          "id": "superwhisper.panel"
+        }
+      ]
     },
     "position": "top"
   },
@@ -69,7 +73,11 @@
       "yandexmusic",
       "discord",
       "org.telegram",
-      "Happ"
+      "Happ",
+      "omacalc",
+      "omawrite",
+      "cliamp",
+      "Game Vibes"
     ],
     "position": "bottom"
   },

@@ -16,6 +16,8 @@ HOME = Path.home()
 APPS = Path(".local/share/applications")
 STATE = Path(".local/state/omarchy")
 UNITS = ("desktop-idle.service", "hide-steam-games.path", "hide-steam-games.service")
+SYSTEM_APPS = Path("/usr/share/applications")
+LOCAL_INSTALLS = {"discord": ".local/opt/discord/discord", "cmatrix": ".local/bin/cmatrix"}
 THEME = Path("/usr/share/omarchy/themes/ethereal/backgrounds/2-meadow.webp")
 
 
@@ -30,6 +32,15 @@ def run(*cmd):
 
 def installed():
     return set(sp.check_output(["pacman", "-Qq"], text=True).splitlines())
+
+
+def local_installs(home):
+    return {name: home / rel for name, rel in LOCAL_INSTALLS.items()
+            if (home / rel).is_file() and os.access(home / rel, os.X_OK)}
+
+
+def has_launcher(home, name):
+    return any((base / (name + ".desktop")).is_file() for base in (home / APPS, SYSTEM_APPS))
 
 
 def launchers(home):
@@ -64,6 +75,11 @@ def stage(dest, home, removing=False):
     run("cc", "-O2", ROOT / "src/vitals.c", "-o", binary / "arch-vitals-sample", "-ldl")
     run("cc", "-O2", ROOT / "src/spectrum.c", "-o", binary / "arch-melody-spectrum",
         "-lpulse-simple", "-lpulse", "-lfftw3f", "-lm")
+    discord = local_installs(home).get("discord")
+    if discord:
+        shortcut = dest / APPS / "discord.desktop"
+        shortcut.write_text(shortcut.read_text().replace("/usr/bin/discord ", f"{discord} ")
+                            + f"Path={discord.parent}\n")
     launcher = dest / APPS / "yandexmusic.desktop"
     player = music.executable(home)
     if player:
@@ -72,20 +88,23 @@ def stage(dest, home, removing=False):
         launcher.unlink()
     config = dest / ".config/omarchy/shell.json"
     shell = json.loads(config.read_text())
-    pinned = shell["dock"]["pinned"]
-    optional = ("omacalc", "omawrite", "cliamp", "Game Vibes")
-    if not player:
-        pinned.remove("yandexmusic")
-    if (home / ".config/omarchy/plugins/superwhisper-panel/manifest.json").is_file():
-        shell["bar"]["layout"]["tray"] = [{"id": "superwhisper.panel"}]
-    for app in optional:
-        if removing and (app in lines("remove") or app + ".desktop" in lines("removed-launchers")):
-            continue
-        if app not in pinned and any((base / (app + ".desktop")).is_file()
-                                     for base in (home / APPS, Path("/usr/share/applications"))):
-            pinned.append(app)
+    # Keep the saved order but omit integrations unavailable on this machine.
+    optional = {"omacalc", "omawrite", "cliamp", "Game Vibes"}
+    removed = set(lines("remove")) | {Path(x).stem for x in lines("removed-launchers")} if removing else set()
+    shell["dock"]["pinned"] = [
+        app for app in shell["dock"]["pinned"]
+        if (app != "yandexmusic" or player)
+        and (app not in optional or (app not in removed and has_launcher(home, app)))
+    ]
+    if not (home / ".config/omarchy/plugins/superwhisper-panel/manifest.json").is_file():
+        layout = shell["bar"]["layout"]
+        layout["tray"] = [item for item in layout["tray"] if item.get("id") != "superwhisper.panel"]
+    if not has_launcher(home, "superwhisper-url"):
+        mime = dest / ".config/mimeapps.list"
+        mime.write_text(mime.read_text().replace("x-scheme-handler/superwhisper=superwhisper-url.desktop\n", ""))
+        (dest / ".config/omarchy/defaults/dictation").unlink()
     config.write_text(json.dumps(shell, indent=2) + "\n")
-    steam = Path("/usr/share/applications/steam.desktop")
+    steam = SYSTEM_APPS / "steam.desktop"
     if steam.is_file():
         (dest / APPS / "steam.desktop").write_text(
             steam.read_text().replace("Exec=/usr/bin/steam ", "Exec=/usr/bin/steam -cef-disable-gpu "))
@@ -207,7 +226,7 @@ def main():
             print("Сборка проверена:", sum(p.is_file() for p in dest.rglob("*")), "файлов")
         return
     current = installed()
-    missing = sorted(set(lines("install")) - current)
+    missing = sorted(set(lines("install")) - current - local_installs(HOME).keys())
     aur = [] if args.no_aur else sorted(set(lines("aur")) - current)
     if not args.clean_only:
         print("Добавить:", *missing)
@@ -226,7 +245,7 @@ def main():
         missing.append("omarchy-themes-backgrounds")
     auto = ["--noconfirm"] if args.quick else []
     if args.quick:
-        print("Через 10 секунд начнётся установка с очисткой и дальнейшей перезагрузкой. Отмена — Ctrl+C.", flush=True)
+        print("Через 10 секунд начнётся установка с очисткой и дальнейшей перезагрузкой. Отмена — Ctrl+C или Ctrl+Z в Bash этого профиля.", flush=True)
         time.sleep(10)
         run("sudo", "-v")
     backup = backup_path(HOME)
@@ -286,7 +305,8 @@ def main():
     if shutil.which("update-desktop-database"):
         run("update-desktop-database", HOME / APPS)
     if args.apply:
-        left = sorted((set(lines("install")) | (set() if args.no_aur else set(lines("aur")))) - installed())
+        required = set(lines("install")) | (set() if args.no_aur else set(lines("aur")))
+        left = sorted(required - installed() - local_installs(HOME).keys())
         if left:
             print("Остались неустановленными:", *left)
         if args.quick:
@@ -294,7 +314,7 @@ def main():
                 raise SystemExit("Автоперезагрузка отменена.")
             for unit in UNITS:
                 run("systemctl", "--user", "is-enabled", unit)
-            print("Готово. Перезагрузка через 15 секунд. Отмена — Ctrl+C.", flush=True)
+            print("Готово. Перезагрузка через 15 секунд. Отмена — Ctrl+C или Ctrl+Z в Bash этого профиля.", flush=True)
             time.sleep(15)
             run("systemctl", "reboot")
         else:

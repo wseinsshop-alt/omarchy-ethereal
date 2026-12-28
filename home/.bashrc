@@ -18,7 +18,11 @@ if [[ -t 1 && -x "$HOME/.local/bin/neofetch" ]]; then
   "$HOME/.local/bin/neofetch"
 fi
 
-# Ghostty reserves Ctrl+C for copying. Ctrl+Z interrupts foreground commands.
-if [[ -t 0 && ${TERM_PROGRAM:-} == ghostty ]]; then
+# Use Ctrl+Z to interrupt foreground commands in interactive terminals.
+if [[ -t 0 ]]; then
   stty -echoctl susp undef intr '^Z'
+fi
+
+if [[ -x "$HOME/zapret-discord-youtube-linux/service.sh" ]]; then
+  alias zapret='cd "$HOME/zapret-discord-youtube-linux" && ./service.sh'
 fi

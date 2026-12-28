@@ -28,9 +28,8 @@
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
 o.rebind("SUPER + SHIFT + A", "ChatGPT", { launch = "@@HOME@@/.local/bin/launch-chatgpt-app" })
 
--- Ignore repeated presses while selecting. Keep clipboard + preview local to this shortcut.
-o.rebind("SUPER + SHIFT + S", "Снимок области, окна или экрана",
-  [[flock -n -o -E 0 "$XDG_RUNTIME_DIR/win-shift-s.lock" env XDG_CONFIG_HOME="$HOME/.config/hypr/screenshot" omasnap smart]])
+-- Drag to copy a region without screenshot files or clipboard history. Esc cancels.
+o.rebind("SUPER + SHIFT + S", "Снимок области в буфер обмена", "@@HOME@@/.local/bin/copy-screen-region")
 
 
 o.rebind("SUPER + Q", "Force kill active process", hl.dsp.window.kill())

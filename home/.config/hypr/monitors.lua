@@ -39,3 +39,24 @@
 -- Adaptive sync in fullscreen games and automatic direct scanout
 hl.config({ misc = { vrr = 3 }, render = { direct_scanout = 2 } })
 
+-- Explicit game content for adaptive sync on these Proton windows.
+local games = { "722960", "1304930", "1460220", "1943950", "2141730", "3478870" }
+o.window("^steam_app_(" .. table.concat(games, "|") .. ")$", { content = "game" })
+local gameClasses = {}
+for _, id in ipairs(games) do gameClasses["steam_app_" .. id] = true end
+
+-- A borderless Proton window may fill the monitor without entering fullscreen.
+-- Check once on open so small dialogs and manual changes stay untouched.
+hl.on("window.open", function(window)
+  if not gameClasses[window.class] then return end
+  local address = window.address
+  hl.timer(function()
+    local active = hl.get_active_window()
+    if not active or active.address ~= address or (active.fullscreen or 0) ~= 0 then return end
+    local m = active.monitor
+    if m and active.size.x == math.floor(m.width / m.scale)
+        and active.size.y == math.floor(m.height / m.scale) then
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = active }))
+    end
+  end, { type = "oneshot", timeout = 300 })
+end)

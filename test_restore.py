@@ -56,6 +56,42 @@ class Profile(unittest.TestCase):
                 self.assertNotIn(b"@@HOME@@", item.read_bytes())
         app.deploy(staged, self.home, app.backup_path(self.home))
 
+    @patch("restore.run")
+    def test_optional_apps(self, run):
+        staged = self.home.parent / "stage"
+        with patch("restore.SYSTEM_APPS", self.home / "system-apps"):
+            app.stage(staged, self.home)
+            shell = staged / ".config/omarchy/shell.json"
+            discord = staged / app.APPS / "discord.desktop"
+            mime = staged / ".config/mimeapps.list"
+            self.assertIn("/usr/bin/discord ", discord.read_text())
+            self.assertNotIn("superwhisper", mime.read_text())
+            self.assertNotIn("omacalc", json.loads(shell.read_text())["dock"]["pinned"])
+            self.assertEqual(json.loads(shell.read_text())["bar"]["layout"]["tray"], [])
+            for rel in app.LOCAL_INSTALLS.values():
+                path = self.home / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(mode=0o644)
+                self.assertNotIn(path, app.local_installs(self.home).values())
+                path.chmod(0o755)
+            self.assertEqual(set(app.local_installs(self.home)), {"cmatrix", "discord"})
+            for name in ("omacalc", "superwhisper-url", "Game Vibes"):
+                (self.apps / (name + ".desktop")).touch()
+            plugin = self.home / ".config/omarchy/plugins/superwhisper-panel"
+            plugin.mkdir(parents=True)
+            (plugin / "manifest.json").touch()
+            app.stage(staged, self.home)
+            self.assertIn(f"{self.home}/.local/opt/discord/discord ", discord.read_text())
+            self.assertIn(f"Path={self.home}/.local/opt/discord", discord.read_text())
+            self.assertIn("superwhisper-url.desktop", mime.read_text())
+            config = json.loads(shell.read_text())
+            self.assertEqual(config["dock"]["pinned"][-2:], ["omacalc", "Game Vibes"])
+            self.assertEqual(config["bar"]["layout"]["tray"], [{"id": "superwhisper.panel"}])
+            app.stage(staged, self.home, removing=True)
+            pins = json.loads(shell.read_text())["dock"]["pinned"]
+            self.assertNotIn("Game Vibes", pins)
+            self.assertNotIn("omacalc", pins)
+
     def test_missing_vulkan(self):
         with patch("restore.run", side_effect=[None, app.sp.CalledProcessError(127, "pacman")]):
             with self.assertRaises(SystemExit):
