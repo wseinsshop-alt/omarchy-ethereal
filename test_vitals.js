@@ -1,0 +1,36 @@
+const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const vm = require("node:vm")
+const script = fs.readFileSync(__dirname + "/home/.config/omarchy/plugins/arch.vitals/Vitals.js", "utf8")
+const vitals = vm.runInNewContext(script + "\n({ parse, record, readings, memory, label })", {})
+
+const line = "58 - 50 8.0 16.0"
+const values = vitals.parse(line)
+assert.deepEqual(Array.from(values), [58, null, 50, 8, 16])
+assert.equal(vitals.label(values, 0), "58°C")
+assert.equal(vitals.label(values, 1), "—")
+assert.equal(vitals.label(values, 2), "50%")
+assert.equal(vitals.memory(values), "8.0 ГиБ")
+assert.equal(vitals.label(vitals.parse("- 0 0 0.0 32.0"), 1), "0°C")
+assert.equal(vitals.memory(vitals.readings([], false, 1)), "—")
+for (const bad of [null, "", "1 2 3", "1 2 0 4 0", "10 - - 0 16", "- - 101 4 16",
+    "40 - 5 .. 8", "201 40 10 2 16", "- .. 90 8 16", "1 2 45 9 8", "1 2 3 4 5 6"]) {
+    assert.equal(vitals.parse(bad), null)
+}
+
+let history = vitals.record([], "90 60 44 7 16", 0)
+history = vitals.record(history, "50 75 80 12.8 16", 5000)
+history = vitals.record(history, line, 10000)
+assert.equal(vitals.record(history, "bad", 12000), history)
+assert.deepEqual(Array.from(vitals.readings(history, false, 10000)), Array.from(values))
+assert.deepEqual(Array.from(vitals.readings(history, true, 10000)), [90, 75, 80, 12.8, 16])
+assert.equal(vitals.readings(history, false, 25000)[0], null)
+assert.equal(vitals.readings(history, true, 59999)[0], 90)
+assert.equal(vitals.readings(history, true, 60000)[0], 58)
+assert.equal(vitals.readings(history, true, 65000)[1], null)
+assert.equal(vitals.readings(history, true, 70000)[0], null)
+assert.equal(vitals.record(history, line, 0).length, 2)
+for (let t = 15000; t < 115000; t += 2500) history = vitals.record(history, line, t)
+assert.equal(history.length, 12)
+assert.equal(vitals.record(history, line, 300000).length, 1)
+console.log("Vitals readings, stale data and rolling peaks OK")
